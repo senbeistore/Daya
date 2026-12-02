@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>仙貝 下單頁</title>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
-<header class="top"><h1>仙貝 下單頁</h1><span class="muted" style="font-size:12px">點顏色加 1 件</span></header>
+<header class="top"><h1>仙貝 下單頁</h1></header>
 <div class="wrap">
   <div id="notice"></div>
   <div class="pills" id="pills"></div>
@@ -18,7 +18,7 @@
 <div class="toast" id="toast" hidden></div>
 
 <script type="module">
-import { PRODUCTS, GROUPS, swatchStyle, PRICE, NAME } from "./products.js";
+import { PRODUCTS, GROUPS, swatchStyle, PRICE, NAME } from "./products.js?v=3";
 import { firebaseConfig } from "./firebase-config.js";
 
 const configured = firebaseConfig.projectId && !firebaseConfig.projectId.startsWith("YOUR");
@@ -68,18 +68,19 @@ const getImg = p => imgCache[p.id] ??= h("img", { src: p.img, alt: p.name, loadi
 function renderList() {
   $("list").replaceChildren(...PRODUCTS.filter(p => filter === "all" || p.group === filter).map(p =>
     h("div", { class: "card" },
+      h("div", { class: "hd" },
+        h("div", { class: "ttl" }, h("b", {}, p.name), h("div", { class: "desc" }, p.desc)),
+        h("span", { class: "price" }, money(p.price))),
       getImg(p),
-      h("div", { class: "hd" }, h("b", {}, p.name), h("span", { class: "price" }, money(p.price))),
-      h("div", { class: "desc" }, p.desc),
-      h("div", { class: "hint" }, "點顏色加 1 件，再點再加；按「−」減少"),
-      h("div", { class: "chips" }, p.colors.map(c => {
-        const key = p.id + "|" + c, q = cart.get(key) || 0;
-        return h("div", { class: "chip" + (q ? " sel" : "") },
-          h("button", { class: "add", onclick: () => { cart.set(key, q + 1); renderList(); renderBar(); } },
-            h("span", { class: "dot", style: swatchStyle(c) }), c, q ? h("span", { class: "badge" }, q) : null),
-          q ? h("button", { class: "minus", "aria-label": "減少", onclick: () => { q > 1 ? cart.set(key, q - 1) : cart.delete(key); renderList(); renderBar(); } }, "−") : null);
-      }))
-    )));
+      h("div", { class: "pick" },
+        h("div", { class: "pickhd" }, "選顏色", h("small", {}, "點一下加 1 件，按「−」減少")),
+        h("div", { class: "chips" }, p.colors.map(c => {
+          const key = p.id + "|" + c, q = cart.get(key) || 0;
+          return h("div", { class: "chip" + (q ? " sel" : "") },
+            h("button", { class: "add", onclick: () => { cart.set(key, q + 1); renderList(); renderBar(); } },
+              h("span", { class: "dot", style: swatchStyle(c) }), h("span", { class: "nm" }, c), q ? h("span", { class: "badge" }, q) : null),
+            q ? h("button", { class: "minus", "aria-label": "減少", onclick: () => { q > 1 ? cart.set(key, q - 1) : cart.delete(key); renderList(); renderBar(); } }, "−") : null);
+        }))))));
 }
 
 function renderBar() {

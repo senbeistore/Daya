@@ -7,31 +7,31 @@ export const GROUPS = [
 
 export const PRODUCTS = [
   {
-    id: "8006", group: "fleece", name: "8006 亨利領排扣", desc: "加絨加厚・小V排扣", price: 330, img: "img/8006.jpg",
+    id: "8006", group: "fleece", name: "8006 亨利領排扣", desc: "加絨加厚・小V排扣", price: 330, img: "img/8006-full.jpg",
     colors: ["黑色","白色","花灰色","軍綠色","南瓜色","果綠色","醬紫色","奶茶色","深咖色","裸粉色","深花灰","米杏色","大象灰"],
   },
   {
-    id: "2090", group: "fleece", name: "2090 側褶U領", desc: "加絨加厚・側邊褶皺", price: 330, img: "img/2090.jpg",
+    id: "2090", group: "fleece", name: "2090 側褶U領", desc: "加絨加厚・側邊褶皺", price: 330, img: "img/2090-full.jpg",
     colors: ["黑色","白色","麻灰色","綠咖","深咖色","燕麥色","南瓜桔","奶茶色","蘋果綠","淺藍色","淺粉色","尼羅蘭","大象灰"],
   },
   {
-    id: "2081", group: "fleece", name: "2081 亨利領排扣", desc: "加絨加厚・金屬扣", price: 330, img: "img/2081.jpg",
+    id: "2081", group: "fleece", name: "2081 亨利領排扣", desc: "加絨加厚・金屬扣", price: 330, img: "img/2081-full.jpg",
     colors: ["黑色","白色","深咖色","南瓜橘","奶茶色","綠咖色","燕麥色","花灰色","藏青色","尼羅藍","淺藍色","淺粉色","綠色","深花灰"],
   },
   {
-    id: "9903", group: "fleece", name: "9903 兩粒扣弧擺", desc: "加絨加厚・小V兩粒扣", price: 330, img: "img/9903.jpg",
+    id: "9903", group: "fleece", name: "9903 兩粒扣弧擺", desc: "加絨加厚・小V兩粒扣", price: 330, img: "img/9903-full.jpg",
     colors: ["黑色","白色","深花灰","南瓜橘","果綠色","深咖色","奶茶色","大象灰","藏青色","燕麥色","軍綠色","高級灰","可可棕"],
   },
   {
-    id: "530", group: "henley", name: "530 亨利領紐扣", desc: "秋季百搭瘦瘦T", price: 280, img: "img/530.jpg",
+    id: "530", group: "henley", name: "530 亨利領紐扣", desc: "秋季百搭瘦瘦T", price: 280, img: "img/530-full.jpg",
     colors: ["黑色","白色","深花灰","酒紅色","深咖色","花灰色","南瓜橘","苔綠色","淺粉色","高級灰","藏青色","奶茶色","綠咖色","奶杏色","卡其色","淺藍色"],
   },
   {
-    id: "567", group: "turtle", name: "567 荷葉邊高領（淨面）", desc: "荷葉邊半高領", price: 250, img: "img/567.jpg",
+    id: "567", group: "turtle", name: "567 荷葉邊高領（淨面）", desc: "荷葉邊半高領", price: 250, img: "img/567-full.jpg",
     colors: ["黑色","紅色","醬紫色","深花灰","奶茶色","深咖色","淺紫色","白灰色","南瓜色","白色","藏青色","綠咖色","米杏色","淺粉色","淺藍色","花灰色","奶黃色","果綠色","高級灰"],
   },
   {
-    id: "568", group: "turtle", name: "568 荷葉邊高領（波點）", desc: "荷葉邊半高領・波點", price: 250, img: "img/568.jpg",
+    id: "568", group: "turtle", name: "568 荷葉邊高領（波點）", desc: "荷葉邊半高領・波點", price: 250, img: "img/568-full.jpg",
     colors: ["白點點","深灰點點","花灰點點","淺藍點點","黃點點","粉點點","白灰點點","米杏點點"],
   },
 ];
