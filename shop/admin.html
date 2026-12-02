@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Miki友友團購 後台統計</title>
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 <header class="top"><h1>Miki友友團購 後台統計</h1><span class="live" id="live" hidden><i></i><span id="liveText">即時</span></span></header>
@@ -15,6 +15,8 @@
 <script type="module">
 import { PRODUCTS, PRICE, swatchStyle } from "./products.js?v=3";
 import { firebaseConfig, ADMIN_EMAIL } from "./firebase-config.js";
+import { CSV_URL } from "./order-config.js?v=5";
+const csvMode = !!CSV_URL;
 
 const $ = id => document.getElementById(id);
 function h(tag, attrs = {}, ...kids) {
@@ -107,7 +109,7 @@ function render() {
     return h("tr", {}, cells);
   });
 
-  const pasteBox = fb ? null : h("div", { style: "margin-bottom:14px" },
+  const pasteBox = (fb || csvMode) ? null : h("div", { style: "margin-bottom:14px" },
     h("textarea", { id: "paste", placeholder: "把 LINE 群組裡的訂單訊息整段複製貼在這裡（可一次貼很多筆，重複的單號會自動略過）", style: "width:100%;height:110px;font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px" }, pasteText),
     h("div", { class: "actions" },
       h("button", { class: "btn small", onclick: () => { pasteText = $("paste").value; try { localStorage.setItem("pasteText", pasteText); } catch {} orders = parseOrders(pasteText); render(); toast(`解析到 ${orders.length} 筆訂單`); } }, "統計"),
@@ -146,8 +148,48 @@ function csv() {
   const a = h("a", { href: URL.createObjectURL(blob), download: "orders.csv" }); document.body.append(a); a.click(); a.remove();
 }
 
+// ---------- Google 表單模式：讀取已發布的試算表 CSV ----------
+function parseCSV(t) {
+  const rows = []; let r = [], f = "", q = false;
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (q) { if (c === '"') { if (t[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+    else if (c === '"') q = true;
+    else if (c === ",") { r.push(f); f = ""; }
+    else if (c === "\n") { r.push(f); rows.push(r); r = []; f = ""; }
+    else if (c !== "\r") f += c;
+  }
+  if (f || r.length) { r.push(f); rows.push(r); }
+  return rows;
+}
+function ordersFromCSV(text) {
+  const rows = parseCSV(text); if (rows.length < 2) return [];
+  const head = rows[0].map(x => x.trim());
+  const iT = Math.max(0, head.findIndex(x => /時間|Timestamp/i.test(x)));
+  let iN = head.findIndex(x => x.includes("名稱")); if (iN < 0) iN = 1;
+  let iO = head.findIndex(x => x.includes("訂單")); if (iO < 0) iO = 2;
+  const out = [], seen = new Set();
+  rows.slice(1).forEach((r, idx) => {
+    for (const o of parseOrders(r[iO] || "")) {
+      if (o.id && seen.has(o.id)) continue; seen.add(o.id);
+      out.push({ ...o, id: "r" + idx + o.id, buyer: o.buyer === "未填" ? (r[iN] || "未填") : o.buyer, time: r[iT] || "" });
+    }
+  });
+  return out.reverse();
+}
+async function loadCSV() {
+  try {
+    const res = await fetch(CSV_URL + (CSV_URL.includes("?") ? "&" : "?") + "_=" + Date.now());
+    orders = ordersFromCSV(await res.text());
+    $("live").hidden = false; $("liveText").textContent = "自動更新・" + new Date().toLocaleTimeString("zh-TW", { hour12: false });
+    render();
+  } catch (e) { console.error(e); toast("讀取失敗，稍後重試"); }
+}
+
 // ---------- 啟動 ----------
-if (!useFirebase) {
+if (csvMode) {
+  await loadCSV(); setInterval(loadCSV, 10000);
+} else if (!useFirebase) {
   try { pasteText = localStorage.getItem("pasteText") || ""; } catch {}
   orders = parseOrders(pasteText);
   render();

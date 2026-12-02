@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Miki友友團購下單頁面</title>
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 <header class="top"><h1>Miki友友團購下單頁面</h1></header>
@@ -20,6 +20,8 @@
 <script type="module">
 import { PRODUCTS, GROUPS, swatchStyle, PRICE, NAME } from "./products.js?v=3";
 import { firebaseConfig } from "./firebase-config.js";
+import { FORM_ACTION, ENTRY_NAME, ENTRY_ORDER } from "./order-config.js?v=5";
+const formMode = !!(FORM_ACTION && ENTRY_NAME && ENTRY_ORDER);
 
 const configured = firebaseConfig.projectId && !firebaseConfig.projectId.startsWith("YOUR");
 let db = null, fs = null;
@@ -110,7 +112,7 @@ function renderCartSheet() {
   });
   const buyer = h("input", { type: "text", id: "buyer", placeholder: "IG 或 LINE 名稱", maxlength: 60, value: localStorage.getItem("buyer") || "" });
   const note = h("input", { type: "text", id: "note", placeholder: "備註（選填）", maxlength: 200 });
-  const send = h("button", { class: "btn", style: "width:100%", disabled: sending, onclick: () => submit(buyer.value.trim(), note.value.trim()) }, sending ? "送出中…" : (db ? "送出訂單" : "產生訂單，傳到 LINE"));
+  const send = h("button", { class: "btn", style: "width:100%", disabled: sending, onclick: () => submit(buyer.value.trim(), note.value.trim()) }, sending ? "送出中…" : (formMode || db ? "送出訂單" : "產生訂單，傳到 LINE"));
   openSheet([
     h("h2", {}, "確認訂單"),
     lines,
@@ -119,7 +121,7 @@ function renderCartSheet() {
     note,
     h("div", { style: "height:8px" }),
     send,
-    db ? null : h("p", { class: "muted", style: "font-size:12px" }, "產生訂單文字後，請傳到 LINE 群組。")
+    formMode || db ? null : h("p", { class: "muted", style: "font-size:12px" }, "產生訂單文字後，請傳到 LINE 群組。")
   ]);
   function refresh() { renderList(); renderBar(); renderCartSheet(); }
 }
@@ -128,6 +130,7 @@ async function submit(buyer, note) {
   if (!buyer) { toast("請填寫名稱"); return; }
   const { qty, total } = totals();
   const lines = [...cart].map(([k, q]) => { const [id, c] = k.split("|"); return { k: id, c, q, p: PRICE[id] }; });
+  if (formMode) return formFlow(buyer, note, lines, qty, total);
   if (!db) return lineFlow(buyer, note, lines, qty, total);
   sending = true; renderCartSheet();
   try {
@@ -141,11 +144,26 @@ async function submit(buyer, note) {
   }
 }
 
+function orderText(buyer, note, lines, qty, total) {
+  const id = Math.random().toString(36).slice(2, 8).toUpperCase();
+  return ["【仙貝訂單】", "單號：" + id, "名稱：" + buyer,
+    ...lines.map(l => `${l.k}｜${l.c}×${l.q}`), `合計：${qty}件 ${money(total)}`, note ? "備註：" + note : null].filter(Boolean).join("\n");
+}
+async function formFlow(buyer, note, lines, qty, total) {
+  sending = true; renderCartSheet();
+  try {
+    const body = new URLSearchParams({ [ENTRY_NAME]: buyer, [ENTRY_ORDER]: orderText(buyer, note, lines, qty, total) });
+    await fetch(FORM_ACTION, { method: "POST", mode: "no-cors", body });
+    try { localStorage.setItem("buyer", buyer); } catch {}
+    cart.clear(); sending = false; renderList(); renderBar();
+    openSheet([h("h2", { class: "ok" }, "✓ 訂單已送出"), h("p", { style: "font-size:20px;font-weight:700;margin:14px 0" }, buyer),
+      h("button", { class: "btn ghost", style: "width:100%", onclick: closeSheet }, "關閉")]);
+  } catch (e) { console.error(e); sending = false; renderCartSheet(); toast("送出失敗，請稍後再試"); }
+}
+
 function lineFlow(buyer, note, lines, qty, total) {
   try { localStorage.setItem("buyer", buyer); } catch {}
-  const id = Math.random().toString(36).slice(2, 8).toUpperCase();
-  const text = ["【仙貝訂單】", "單號：" + id, "名稱：" + buyer,
-    ...lines.map(l => `${l.k}｜${l.c}×${l.q}`), `合計：${qty}件 ${money(total)}`, note ? "備註：" + note : null].filter(Boolean).join("\n");
+  const text = orderText(buyer, note, lines, qty, total);
   cart.clear(); renderList(); renderBar();
   openSheet([h("h2", {}, "訂單已產生"), h("p", {}, "請按下方按鈕傳到 LINE 群組，才算完成下單。"),
     h("p", { style: "font-size:20px;font-weight:700;margin:14px 0" }, buyer),
