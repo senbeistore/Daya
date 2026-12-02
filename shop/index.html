@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>仙貝 下單頁</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><h1>仙貝 下單頁</h1><span class="muted" style="font-size:12px">點顏色加 1 件</span></header>
+<div class="wrap">
+  <div id="notice"></div>
+  <div class="pills" id="pills"></div>
+  <div id="list"></div>
+</div>
+<div class="bar"><div class="sum"><b id="sumTotal">$0</b><small id="sumQty">尚未選購</small></div><button class="btn" id="open" disabled>查看並送出</button></div>
+<div class="sheet" id="sheet"><div class="panel" id="panel"></div></div>
+<div class="toast" id="toast" hidden></div>
+
+<script type="module">
+import { PRODUCTS, GROUPS, swatchStyle, PRICE, NAME } from "./products.js";
+import { firebaseConfig } from "./firebase-config.js";
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import { getFirestore, collection, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+const configured = firebaseConfig.projectId && !firebaseConfig.projectId.startsWith("YOUR");
+const db = configured ? getFirestore(initializeApp(firebaseConfig)) : null;
+
+const $ = id => document.getElementById(id);
+function h(tag, attrs = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") e.className = v;
+    else if (k === "style") e.style.cssText = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (v !== false && v != null) e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of kids.flat()) if (c != null) e.append(c.nodeType ? c : document.createTextNode(c));
+  return e;
+}
+const money = n => "$" + n.toLocaleString("en-US");
+const cart = new Map(); // "款號|顏色" -> 數量
+let filter = "all", sending = false;
+
+function totals() {
+  let qty = 0, total = 0;
+  for (const [k, q] of cart) { qty += q; total += q * PRICE[k.split("|")[0]]; }
+  return { qty, total };
+}
+function toast(msg) {
+  const t = $("toast"); t.textContent = msg; t.hidden = false;
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, 1800);
+}
+
+function renderPills() {
+  const items = [{ id: "all", name: "全部" }, ...GROUPS.map(g => ({ id: g.id, name: `${g.name} $${g.price}` }))];
+  $("pills").replaceChildren(...items.map(i => h("button", { class: "pill" + (filter === i.id ? " on" : ""), onclick: () => { filter = i.id; renderPills(); renderList(); } }, i.name)));
+}
+
+function renderList() {
+  $("list").replaceChildren(...PRODUCTS.filter(p => filter === "all" || p.group === filter).map(p =>
+    h("div", { class: "card" },
+      h("img", { src: p.img, alt: p.name, loading: "lazy" }),
+      h("div", { class: "hd" }, h("b", {}, p.name), h("span", { class: "price" }, money(p.price))),
+      h("div", { class: "desc" }, p.desc),
+      h("div", { class: "hint" }, "點顏色加 1 件，再點再加；數量可在「查看並送出」調整"),
+      h("div", { class: "chips" }, p.colors.map(c => {
+        const q = cart.get(p.id + "|" + c) || 0;
+        return h("button", { class: "chip" + (q ? " sel" : ""), onclick: () => { cart.set(p.id + "|" + c, q + 1); renderList(); renderBar(); } },
+          h("span", { class: "dot", style: swatchStyle(c) }), c, q ? h("span", { class: "badge" }, q) : null);
+      }))
+    )));
+}
+
+function renderBar() {
+  const { qty, total } = totals();
+  $("sumTotal").textContent = money(total);
+  $("sumQty").textContent = qty ? `共 ${qty} 件` : "尚未選購";
+  $("open").disabled = !qty;
+}
+
+function openSheet(content) { $("panel").replaceChildren(...content); $("sheet").classList.add("open"); }
+function closeSheet() { $("sheet").classList.remove("open"); }
+$("sheet").addEventListener("click", e => { if (e.target === $("sheet")) closeSheet(); });
+$("open").addEventListener("click", renderCartSheet);
+
+function renderCartSheet() {
+  const { qty, total } = totals();
+  if (!qty) return closeSheet();
+  const lines = [...cart].map(([k, q]) => {
+    const [id, c] = k.split("|");
+    return h("div", { class: "line" },
+      h("span", { class: "dot", style: swatchStyle(c) }),
+      h("div", { class: "t" }, NAME[id], h("small", {}, `${c}　${money(PRICE[id])}`)),
+      h("div", { class: "qty" },
+        h("button", { onclick: () => { q > 1 ? cart.set(k, q - 1) : cart.delete(k); refresh(); } }, "−"),
+        h("b", {}, q),
+        h("button", { onclick: () => { cart.set(k, q + 1); refresh(); } }, "+")));
+  });
+  const buyer = h("input", { type: "text", id: "buyer", placeholder: "IG 或 LINE 名稱", maxlength: 60, value: localStorage.getItem("buyer") || "" });
+  const note = h("input", { type: "text", id: "note", placeholder: "備註（選填）", maxlength: 200 });
+  const send = h("button", { class: "btn", style: "width:100%", disabled: sending || !db, onclick: () => submit(buyer.value.trim(), note.value.trim()) }, sending ? "送出中…" : "送出訂單");
+  openSheet([
+    h("h2", {}, "確認訂單"),
+    lines,
+    h("div", { class: "total" }, h("span", {}, `共 ${qty} 件`), h("span", {}, money(total))),
+    h("label", {}, "你的名稱", h("small", {}, "（必填，用來對帳）"), buyer),
+    note,
+    h("div", { style: "height:8px" }),
+    send,
+    db ? null : h("p", { class: "muted" }, "尚未設定後台，目前無法送出。")
+  ]);
+  function refresh() { renderList(); renderBar(); renderCartSheet(); }
+}
+
+async function submit(buyer, note) {
+  if (!buyer) { toast("請填寫名稱"); return; }
+  const { qty, total } = totals();
+  const lines = [...cart].map(([k, q]) => { const [id, c] = k.split("|"); return { k: id, c, q, p: PRICE[id] }; });
+  sending = true; renderCartSheet();
+  try {
+    await addDoc(collection(db, "orders"), { buyer, note, lines, qty, total, paid: false, createdAt: serverTimestamp() });
+    try { localStorage.setItem("buyer", buyer); } catch {}
+    const summary = [...cart].map(([k, q]) => { const [id, c] = k.split("|"); return h("div", { class: "line" }, h("div", { class: "t" }, NAME[id], h("small", {}, c)), h("b", {}, "× " + q)); });
+    cart.clear(); sending = false; renderList(); renderBar();
+    openSheet([h("h2", { class: "ok" }, "✓ 訂單已送出"), h("p", {}, `${buyer}，共 ${qty} 件，${money(total)}。`), summary,
+      h("p", { class: "muted" }, "請截圖保留。付款與出貨資訊會另行通知。"),
+      h("button", { class: "btn ghost", style: "width:100%", onclick: closeSheet }, "關閉")]);
+  } catch (e) {
+    console.error(e); sending = false; renderCartSheet(); toast("送出失敗，請稍後再試");
+  }
+}
+
+if (!configured) $("notice").append(h("div", { class: "notice" }, "尚未設定 Firebase（firebase-config.js），可預覽但無法送出訂單。"));
+renderPills(); renderList(); renderBar();
+</script>
+</body>
+</html>

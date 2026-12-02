@@ -1,0 +1,23 @@
+# 仙貝 下單頁＋後台統計
+
+- `index.html`：客人下單頁（點顏色加件數、送出訂單）
+- `admin.html`：後台，即時統計（款式、顏色件數、買家明細、收款勾選、CSV）
+- `products.js`：款式／價格／顏色，改這個檔即可
+- `firebase-config.js`：Firebase 設定與管理員 Gmail
+- `firestore.rules`：資料庫規則（客人只能新增訂單，只有管理員能讀）
+
+## 設定步驟（一次性）
+
+1. [Firebase 主控台](https://console.firebase.google.com) 建立專案。
+2. Build → Firestore Database → 建立資料庫（正式模式）。
+3. Build → Authentication → 登入方式 → 啟用 Google；Settings → 授權網域 加入 `senbeistore.github.io`。
+4. 專案設定 → 你的應用程式 → 新增網頁應用程式，把 SDK 設定貼進 `firebase-config.js`，並填入 `ADMIN_EMAIL`。
+5. Firestore → 規則：貼上 `firestore.rules`（把 `YOUR_EMAIL@gmail.com` 換成同一個信箱）→ 發布。
+6. 推到 GitHub，Settings → Pages 選分支啟用。
+   - 客人連結：`https://senbeistore.github.io/<repo>/`
+   - 後台連結：`https://senbeistore.github.io/<repo>/admin.html`
+
+## 備註
+
+- 金額後台一律以 `products.js` 的價格計算，客人端寫入的金額不採用。
+- 不能直接雙擊開啟檔案（瀏覽器會擋 ES module），需透過 GitHub Pages 或本機 `python3 -m http.server`。

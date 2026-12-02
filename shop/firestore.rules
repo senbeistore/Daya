@@ -1,0 +1,18 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /orders/{id} {
+      // 任何人可送出訂單（只能新增，不能讀、改、刪）
+      allow create: if request.resource.data.keys().hasOnly(['buyer','note','lines','qty','total','paid','createdAt'])
+        && request.resource.data.buyer is string
+        && request.resource.data.buyer.size() > 0 && request.resource.data.buyer.size() <= 60
+        && request.resource.data.note is string && request.resource.data.note.size() <= 200
+        && request.resource.data.lines is list
+        && request.resource.data.lines.size() > 0 && request.resource.data.lines.size() <= 100
+        && request.resource.data.paid == false;
+      // 只有管理員能讀、標記收款、刪除
+      allow read, update, delete: if request.auth != null
+        && request.auth.token.email == 'YOUR_EMAIL@gmail.com';
+    }
+  }
+}

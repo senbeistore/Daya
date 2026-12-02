@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>後台統計</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><h1>後台統計</h1><span class="live" id="live" hidden><i></i><span id="liveText">即時</span></span></header>
+<div class="wrap" id="app" style="padding-bottom:40px"></div>
+<div class="toast" id="toast" hidden></div>
+
+<script type="module">
+import { PRODUCTS, PRICE, NAME, swatchStyle } from "./products.js";
+import { firebaseConfig, ADMIN_EMAIL } from "./firebase-config.js";
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import { getFirestore, collection, query, orderBy, onSnapshot, doc, updateDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+
+const $ = id => document.getElementById(id);
+function h(tag, attrs = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") e.className = v;
+    else if (k === "style") e.style.cssText = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (v !== false && v != null) e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of kids.flat()) if (c != null) e.append(c.nodeType ? c : document.createTextNode(c));
+  return e;
+}
+const money = n => "$" + n.toLocaleString("en-US");
+const app = $("app");
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, 1800); }
+
+if (!firebaseConfig.projectId || firebaseConfig.projectId.startsWith("YOUR")) {
+  app.replaceChildren(h("div", { class: "center muted" }, "尚未設定 firebase-config.js"));
+} else {
+  const fbApp = initializeApp(firebaseConfig);
+  const db = getFirestore(fbApp), auth = getAuth(fbApp);
+  let unsub = null, orders = [], showAll = false;
+
+  onAuthStateChanged(auth, user => {
+    if (unsub) { unsub(); unsub = null; }
+    $("live").hidden = true;
+    if (!user) return renderLogin();
+    if (user.email !== ADMIN_EMAIL) return renderLogin(`${user.email} 沒有後台權限`);
+    unsub = onSnapshot(query(collection(db, "orders"), orderBy("createdAt", "desc")), snap => {
+      orders = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      $("live").hidden = false; $("liveText").textContent = "即時・" + new Date().toLocaleTimeString("zh-TW", { hour12: false });
+      render();
+    }, err => { console.error(err); app.replaceChildren(h("div", { class: "center muted" }, "讀取失敗：請確認 Firestore 規則已發布")); });
+  });
+
+  function renderLogin(msg) {
+    app.replaceChildren(h("div", { class: "center" },
+      h("p", {}, msg || "請用管理員 Google 帳號登入"),
+      h("button", { class: "btn", onclick: () => signInWithPopup(auth, new GoogleAuthProvider()).catch(e => toast("登入失敗")) }, "Google 登入"),
+      msg ? h("p", {}, h("button", { class: "btn ghost small", onclick: () => signOut(auth) }, "登出")) : null));
+  }
+
+  // 價格一律以 products.js 為準，不信任客戶端寫入的金額
+  const lineAmt = l => (PRICE[l.k] ?? 0) * l.q;
+  function compute() {
+    const byStyle = {}, byColor = {};
+    let qty = 0, total = 0, paid = 0;
+    for (const o of orders) {
+      let oq = 0, ot = 0;
+      for (const l of o.lines || []) {
+        oq += l.q; ot += lineAmt(l);
+        (byStyle[l.k] ??= { q: 0, amt: 0 }); byStyle[l.k].q += l.q; byStyle[l.k].amt += lineAmt(l);
+        const key = l.k + "|" + l.c; byColor[key] = (byColor[key] || 0) + l.q;
+      }
+      o._q = oq; o._t = ot; qty += oq; total += ot; if (o.paid) paid += ot;
+    }
+    return { byStyle, byColor, qty, total, paid };
+  }
+
+  function render() {
+    const s = compute();
+    const kpi = (label, val) => h("div", { class: "kpi" }, h("small", {}, label), h("b", {}, val));
+    const styleRows = PRODUCTS.map(p => { const v = s.byStyle[p.id] || { q: 0, amt: 0 }; return { p, ...v }; });
+    const maxQ = Math.max(1, ...styleRows.map(r => r.q));
+
+    const colorBlocks = PRODUCTS.map(p => {
+      const rows = p.colors.map(c => ({ c, q: s.byColor[p.id + "|" + c] || 0 })).filter(r => showAll || r.q).sort((a, b) => b.q - a.q);
+      const sum = rows.reduce((a, r) => a + r.q, 0);
+      const mq = Math.max(1, ...rows.map(r => r.q));
+      return h("div", { class: "pcard" }, h("div", { class: "hd" }, h("span", {}, p.name), h("span", {}, `${sum} 件`)),
+        rows.length ? rows.map(r => h("div", { class: "cl" }, h("span", { class: "nm" }, h("span", { class: "dot", style: swatchStyle(r.c) }), r.c),
+          h("div", { class: "m" }, h("div", { class: "meter" }, h("i", { style: `width:${r.q / mq * 100}%` }))), h("span", { class: "q" }, r.q)))
+          : h("div", { class: "cl muted" }, "尚無訂單"));
+    });
+
+    const buyerRows = orders.map(o => {
+      let armed = false;
+      const del = h("button", { class: "btn ghost small", onclick: async e => {
+        if (!armed) { armed = true; e.target.textContent = "再按刪除"; setTimeout(() => { armed = false; e.target.textContent = "刪除"; }, 2500); return; }
+        try { await deleteDoc(doc(db, "orders", o.id)); } catch { toast("刪除失敗"); }
+      } }, "刪除");
+      const chk = h("input", { type: "checkbox", checked: !!o.paid, onchange: e => updateDoc(doc(db, "orders", o.id), { paid: e.target.checked }).catch(() => toast("更新失敗")) });
+      const t = o.createdAt?.toDate ? o.createdAt.toDate().toLocaleString("zh-TW", { hour12: false, month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
+      return h("tr", {}, h("td", {}, h("b", {}, o.buyer), h("div", { class: "muted", style: "font-size:12px" }, t, o.note ? "・" + o.note : "")),
+        h("td", { style: "font-size:13px" }, (o.lines || []).map(l => h("div", {}, `${l.k} ${l.c} ×${l.q}`))),
+        h("td", { class: "n" }, `${o._q} 件`, h("div", {}, h("b", {}, money(o._t)))),
+        h("td", {}, h("label", {}, chk, " 已收款")), h("td", {}, del));
+    });
+
+    app.replaceChildren(
+      h("div", { class: "kpis" }, kpi("訂單數", orders.length), kpi("總件數", s.qty), kpi("總金額", money(s.total)), kpi("已收款", money(s.paid))),
+      h("div", { class: "actions" },
+        h("button", { class: "btn small", onclick: () => copyText(s) }, "複製統計文字"),
+        h("button", { class: "btn ghost small", onclick: () => csv() }, "下載訂單 CSV"),
+        h("button", { class: "btn ghost small", onclick: () => signOut(auth) }, "登出")),
+      h("h3", {}, "各款式"),
+      h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, "款式"), h("th", { class: "n" }, "單價"), h("th", { class: "n" }, "件數"), h("th", { class: "n" }, "金額"))),
+        h("tbody", {}, styleRows.map(r => h("tr", {}, h("td", {}, r.p.name, h("div", { class: "meter" }, h("i", { style: `width:${r.q / maxQ * 100}%` }))), h("td", { class: "n" }, money(r.p.price)), h("td", { class: "n" }, r.q), h("td", { class: "n" }, money(r.amt)))))),
+      h("h3", {}, "各款顏色件數（叫貨用）", h("label", { class: "muted", style: "font-weight:400;margin-left:10px;font-size:13px" }, h("input", { type: "checkbox", checked: showAll, onchange: e => { showAll = e.target.checked; render(); } }), " 顯示全部顏色")),
+      colorBlocks,
+      h("h3", {}, "買家明細"),
+      orders.length ? h("div", { style: "overflow-x:auto" }, h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, "買家"), h("th", {}, "品項"), h("th", { class: "n" }, "小計"), h("th", {}, "收款"), h("th", {}, ""))), h("tbody", {}, buyerRows)))
+        : h("div", { class: "center muted" }, "尚無訂單")
+    );
+  }
+
+  async function copyText(s) {
+    const out = [`訂單 ${orders.length}　件數 ${s.qty}　金額 ${money(s.total)}`, ""];
+    for (const p of PRODUCTS) {
+      const cs = p.colors.map(c => [c, s.byColor[p.id + "|" + c] || 0]).filter(x => x[1]);
+      if (cs.length) out.push(`【${p.name}】${money(p.price)}`, cs.map(([c, q]) => `${c} ${q}`).join("、"), "");
+    }
+    try { await navigator.clipboard.writeText(out.join("\n").trim()); toast("已複製"); } catch { toast("複製失敗"); }
+  }
+  function csv() {
+    const esc = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const rows = [["時間", "買家", "款號", "顏色", "數量", "單價", "小計", "已收款", "備註"]];
+    for (const o of [...orders].reverse()) for (const l of o.lines || [])
+      rows.push([o.createdAt?.toDate ? o.createdAt.toDate().toLocaleString("zh-TW", { hour12: false }) : "", o.buyer, l.k, l.c, l.q, PRICE[l.k] ?? 0, lineAmt(l), o.paid ? "是" : "否", o.note || ""]);
+    const blob = new Blob(["﻿" + rows.map(r => r.map(esc).join(",")).join("\n")], { type: "text/csv;charset=utf-8" });
+    const a = h("a", { href: URL.createObjectURL(blob), download: "orders.csv" }); document.body.append(a); a.click(); a.remove();
+  }
+}
+</script>
+</body>
+</html>
