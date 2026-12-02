@@ -15,7 +15,7 @@
 <script type="module">
 import { PRODUCTS, PRICE, swatchStyle } from "./products.js?v=3";
 import { firebaseConfig, ADMIN_EMAIL } from "./firebase-config.js";
-import { CSV_URL } from "./order-config.js?v=5";
+import { CSV_URL } from "./order-config.js?v=6";
 const csvMode = !!CSV_URL;
 
 const $ = id => document.getElementById(id);
@@ -42,6 +42,8 @@ let pasteText = "";          // 貼上模式的原始文字
 // ---------- 貼上模式：解析 LINE 訊息 ----------
 function parseOrders(text) {
   const out = [], seen = new Set();
+  // 若表單把換行吃掉（單行），先還原成多行再解析
+  if (!/\n/.test(text)) text = text.replace(/【仙貝訂單】/g, "\n【仙貝訂單】").replace(/(單號|名稱|備註|合計)[：:]/g, "\n$1：").replace(/(\d{3,4})\s*[｜|]/g, "\n$1｜");
   const blocks = text.split("【仙貝訂單】").slice(1);
   for (const b of blocks) {
     const id = (b.match(/單號[：:]\s*([A-Za-z0-9]+)/) || [])[1];
