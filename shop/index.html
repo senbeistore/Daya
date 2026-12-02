@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>仙貝 下單頁</title>
-<link rel="stylesheet" href="style.css?v=3">
+<title>Miki友友團購下單頁面</title>
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
-<header class="top"><h1>仙貝 下單頁</h1></header>
+<header class="top"><h1>Miki友友團購下單頁面</h1></header>
 <div class="wrap">
   <div id="notice"></div>
   <div class="pills" id="pills"></div>
@@ -133,10 +133,8 @@ async function submit(buyer, note) {
   try {
     await fs.addDoc(fs.collection(db, "orders"), { buyer, note, lines, qty, total, paid: false, createdAt: fs.serverTimestamp() });
     try { localStorage.setItem("buyer", buyer); } catch {}
-    const summary = [...cart].map(([k, q]) => { const [id, c] = k.split("|"); return h("div", { class: "line" }, h("div", { class: "t" }, NAME[id], h("small", {}, c)), h("b", {}, "× " + q)); });
     cart.clear(); sending = false; renderList(); renderBar();
-    openSheet([h("h2", { class: "ok" }, "✓ 訂單已送出"), h("p", {}, `${buyer}，共 ${qty} 件，${money(total)}。`), summary,
-      h("p", { class: "muted" }, "請截圖保留。付款與出貨資訊會另行通知。"),
+    openSheet([h("h2", { class: "ok" }, "✓ 訂單已送出"), h("p", { style: "font-size:20px;font-weight:700;margin:14px 0" }, buyer),
       h("button", { class: "btn ghost", style: "width:100%", onclick: closeSheet }, "關閉")]);
   } catch (e) {
     console.error(e); sending = false; renderCartSheet(); toast("送出失敗，請稍後再試");
@@ -150,7 +148,7 @@ function lineFlow(buyer, note, lines, qty, total) {
     ...lines.map(l => `${l.k}｜${l.c}×${l.q}`), `合計：${qty}件 ${money(total)}`, note ? "備註：" + note : null].filter(Boolean).join("\n");
   cart.clear(); renderList(); renderBar();
   openSheet([h("h2", {}, "訂單已產生"), h("p", {}, "請按下方按鈕傳到 LINE 群組，才算完成下單。"),
-    h("pre", { style: "white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;font:13px/1.6 inherit" }, text),
+    h("p", { style: "font-size:20px;font-weight:700;margin:14px 0" }, buyer),
     h("div", { style: "display:flex;gap:8px;margin-top:10px" },
       h("a", { class: "btn", style: "flex:1;text-align:center;text-decoration:none", href: "https://line.me/R/share?text=" + encodeURIComponent(text), target: "_blank", rel: "noopener" }, "用 LINE 傳送"),
       h("button", { class: "btn ghost", style: "flex:1", onclick: async () => { try { await navigator.clipboard.writeText(text); toast("已複製"); } catch { toast("請長按文字手動複製"); } } }, "複製訂單")),
