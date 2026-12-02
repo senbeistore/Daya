@@ -6,6 +6,16 @@
 - `firebase-config.js`：Firebase 設定與管理員 Gmail
 - `firestore.rules`：資料庫規則（客人只能新增訂單，只有管理員能讀）
 
+## 預設用法（免設定）
+
+1. 客人在 `index.html` 選款，按「產生訂單，傳到 LINE」，用 LINE 傳到你的群組。
+2. 你把群組裡的訂單訊息整段複製，貼到 `admin.html` 按「統計」，即可看到款式、顏色件數與買家明細（重複單號自動略過）。
+3. 貼上的內容只存在你這支瀏覽器，不會上傳。
+
+## 進階：即時後台（需 Firebase，可選）
+
+填好 `firebase-config.js` 後，客人按送出會直接寫入資料庫，後台登入後即時更新，不必貼訊息。
+
 ## 設定步驟（一次性）
 
 1. [Firebase 主控台](https://console.firebase.google.com) 建立專案。

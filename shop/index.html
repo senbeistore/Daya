@@ -20,11 +20,16 @@
 <script type="module">
 import { PRODUCTS, GROUPS, swatchStyle, PRICE, NAME } from "./products.js";
 import { firebaseConfig } from "./firebase-config.js";
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-import { getFirestore, collection, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const configured = firebaseConfig.projectId && !firebaseConfig.projectId.startsWith("YOUR");
-const db = configured ? getFirestore(initializeApp(firebaseConfig)) : null;
+let db = null, fs = null;
+if (configured) {
+  try {
+    const A = await import("https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js");
+    fs = await import("https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js");
+    db = fs.getFirestore(A.initializeApp(firebaseConfig));
+  } catch (e) { console.error(e); }
+}
 
 const $ = id => document.getElementById(id);
 function h(tag, attrs = {}, ...kids) {
@@ -104,7 +109,7 @@ function renderCartSheet() {
   });
   const buyer = h("input", { type: "text", id: "buyer", placeholder: "IG 或 LINE 名稱", maxlength: 60, value: localStorage.getItem("buyer") || "" });
   const note = h("input", { type: "text", id: "note", placeholder: "備註（選填）", maxlength: 200 });
-  const send = h("button", { class: "btn", style: "width:100%", disabled: sending || !db, onclick: () => submit(buyer.value.trim(), note.value.trim()) }, sending ? "送出中…" : "送出訂單");
+  const send = h("button", { class: "btn", style: "width:100%", disabled: sending, onclick: () => submit(buyer.value.trim(), note.value.trim()) }, sending ? "送出中…" : (db ? "送出訂單" : "產生訂單，傳到 LINE"));
   openSheet([
     h("h2", {}, "確認訂單"),
     lines,
@@ -113,7 +118,7 @@ function renderCartSheet() {
     note,
     h("div", { style: "height:8px" }),
     send,
-    db ? null : h("p", { class: "muted" }, "尚未設定後台，目前無法送出。")
+    db ? null : h("p", { class: "muted", style: "font-size:12px" }, "產生訂單文字後，請傳到 LINE 群組。")
   ]);
   function refresh() { renderList(); renderBar(); renderCartSheet(); }
 }
@@ -122,9 +127,10 @@ async function submit(buyer, note) {
   if (!buyer) { toast("請填寫名稱"); return; }
   const { qty, total } = totals();
   const lines = [...cart].map(([k, q]) => { const [id, c] = k.split("|"); return { k: id, c, q, p: PRICE[id] }; });
+  if (!db) return lineFlow(buyer, note, lines, qty, total);
   sending = true; renderCartSheet();
   try {
-    await addDoc(collection(db, "orders"), { buyer, note, lines, qty, total, paid: false, createdAt: serverTimestamp() });
+    await fs.addDoc(fs.collection(db, "orders"), { buyer, note, lines, qty, total, paid: false, createdAt: fs.serverTimestamp() });
     try { localStorage.setItem("buyer", buyer); } catch {}
     const summary = [...cart].map(([k, q]) => { const [id, c] = k.split("|"); return h("div", { class: "line" }, h("div", { class: "t" }, NAME[id], h("small", {}, c)), h("b", {}, "× " + q)); });
     cart.clear(); sending = false; renderList(); renderBar();
@@ -136,7 +142,21 @@ async function submit(buyer, note) {
   }
 }
 
-if (!configured) $("notice").append(h("div", { class: "notice" }, "尚未設定 Firebase（firebase-config.js），可預覽但無法送出訂單。"));
+function lineFlow(buyer, note, lines, qty, total) {
+  try { localStorage.setItem("buyer", buyer); } catch {}
+  const id = Math.random().toString(36).slice(2, 8).toUpperCase();
+  const text = ["【仙貝訂單】", "單號：" + id, "名稱：" + buyer,
+    ...lines.map(l => `${l.k}｜${l.c}×${l.q}`), `合計：${qty}件 ${money(total)}`, note ? "備註：" + note : null].filter(Boolean).join("\n");
+  cart.clear(); renderList(); renderBar();
+  openSheet([h("h2", {}, "訂單已產生"), h("p", {}, "請按下方按鈕傳到 LINE 群組，才算完成下單。"),
+    h("pre", { style: "white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;font:13px/1.6 inherit" }, text),
+    h("div", { style: "display:flex;gap:8px;margin-top:10px" },
+      h("a", { class: "btn", style: "flex:1;text-align:center;text-decoration:none", href: "https://line.me/R/share?text=" + encodeURIComponent(text), target: "_blank", rel: "noopener" }, "用 LINE 傳送"),
+      h("button", { class: "btn ghost", style: "flex:1", onclick: async () => { try { await navigator.clipboard.writeText(text); toast("已複製"); } catch { toast("請長按文字手動複製"); } } }, "複製訂單")),
+    h("button", { class: "btn ghost", style: "width:100%;margin-top:10px", onclick: closeSheet }, "關閉")]);
+}
+
+if (false) $("notice").append(h("div", { class: "notice" }, "尚未設定 Firebase（firebase-config.js），可預覽但無法送出訂單。"));
 renderPills(); renderList(); renderBar();
 </script>
 </body>
